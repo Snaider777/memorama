@@ -1,0 +1,26 @@
+<resources>
+    <string name="app_name">Juego Memoria SN</string>
+    <string name="btn_iniciar_sesion">Iniciar Sesión</string>
+    <string name="btn_registrarme">Registrarme</string>
+    <string name="lbl_usuario">Usuario</string>
+    <string name="lbl_correo">Correo</string>
+    <string name="lbl_contrasena">Contraseña</string>
+    <string name="hint_usuario">Ingresa tu usuario</string>
+    <string name="hint_correo">Ingresa tu correo</string>
+    <string name="hint_contrasena">Ingresa tu contraseña</string>
+    <string name="msg_registro_exitoso">Registro exitoso</string>
+    <string name="msg_login_exitoso">Bienvenido</string>
+    <string name="msg_error_credenciales">Usuario o contraseña incorrectos</string>
+    <string name="msg_campos_obligatorios">Todos los campos son obligatorios</string>
+    <string name="msg_usuario_existente">El usuario ya existe</string>
+    <string name="btn_jugar_1_jugador">1 Jugador</string>
+    <string name="btn_jugar_2_jugadores">2 Jugadores</string>
+    <string name="btn_leaderboard">Tabla de Posiciones</string>
+    <string name="btn_volver">Volver</string>
+    <string name="btn_volver_menu">Volver al Menú</string>
+    <string name="txt_jugador1">Jugador 1: </string>
+    <string name="btn_login_jugador2">Iniciar Sesión Jugador 2</string>
+    <string name="txt_cancelar">Cancelar</string>
+    <string name="tabla_posiciones">Tabla de Posiciones</string>
+    <string name="modo_juego">Modo Juego</string>
+</resources>
