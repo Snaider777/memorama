@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="64dp"
+    android:layout_height="86dp"
+    android:clickable="true"
+    android:contentDescription="@string/carta_oculta"
+    android:focusable="true"
+    app:cardBackgroundColor="@color/vino"
+    app:cardCornerRadius="@dimen/radio_carta"
+    app:cardElevation="2dp"
+    app:strokeColor="@color/dorado"
+    app:strokeWidth="0dp">
+
+    <ImageView
+        android:id="@+id/imgCara"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no"
+        android:scaleType="centerCrop"
+        android:visibility="invisible" />
+
+    <ImageView
+        android:id="@+id/imgDorso"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no"
+        android:scaleType="fitXY"
+        android:src="@drawable/dorso_carta" />
+
+</com.google.android.material.card.MaterialCardView>

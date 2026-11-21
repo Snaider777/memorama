@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "cartas": [
+    { "id": 2, "nombre": "Dos", "archivo": "cartas/carta_02.jpg" },
+    { "id": 3, "nombre": "Tres", "archivo": "cartas/carta_03.jpg" },
+    { "id": 4, "nombre": "Cuatro", "archivo": "cartas/carta_04.jpg" },
+    { "id": 5, "nombre": "Cinco", "archivo": "cartas/carta_05.jpg" },
+    { "id": 6, "nombre": "Seis", "archivo": "cartas/carta_06.jpg" },
+    { "id": 7, "nombre": "Siete", "archivo": "cartas/carta_07.jpg" },
+    { "id": 8, "nombre": "Ocho", "archivo": "cartas/carta_08.jpg" },
+    { "id": 9, "nombre": "Nueve", "archivo": "cartas/carta_09.jpg" },
+    { "id": 10, "nombre": "Diez", "archivo": "cartas/carta_10.jpg" },
+    { "id": 11, "nombre": "Once", "archivo": "cartas/carta_11.jpg" },
+    { "id": 12, "nombre": "Doce", "archivo": "cartas/carta_12.jpg" },
+    { "id": 13, "nombre": "Trece", "archivo": "cartas/carta_13.jpg" },
+    { "id": 14, "nombre": "Catorce", "archivo": "cartas/carta_14.jpg" },
+    { "id": 15, "nombre": "Quince", "archivo": "cartas/carta_15.jpg" },
+    { "id": 16, "nombre": "Dieciséis", "archivo": "cartas/carta_16.jpg" },
+    { "id": 17, "nombre": "Diecisiete", "archivo": "cartas/carta_17.jpg" },
+    { "id": 18, "nombre": "Dieciocho", "archivo": "cartas/carta_18.jpg" },
+    { "id": 19, "nombre": "Diecinueve", "archivo": "cartas/carta_19.jpg" },
+    { "id": 20, "nombre": "Veinte", "archivo": "cartas/carta_20.jpg" }
+  ]
+}

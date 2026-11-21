@@ -1,0 +1,9 @@
+<resources>
+    <dimen name="margen_pantalla">20dp</dimen>
+    <dimen name="separacion_cartas">8dp</dimen>
+    <dimen name="ancho_maximo_carta">132dp</dimen>
+    <dimen name="radio_carta">8dp</dimen>
+    <dimen name="borde_pareja">2dp</dimen>
+    <dimen name="borde_fino">1dp</dimen>
+    <dimen name="tamano_icono_modo">48dp</dimen>
+</resources>
