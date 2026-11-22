@@ -1,57 +1,56 @@
 package com.example.juegomemoria.ui
 
 import android.os.Bundle
-import android.widget.ArrayAdapter
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.isVisible
+import androidx.recyclerview.widget.LinearLayoutManager
+import com.example.juegomemoria.R
 import com.example.juegomemoria.data.DatabaseHelper
 import com.example.juegomemoria.databinding.ActivityLeaderboardBinding
+import com.example.juegomemoria.juego.Dificultad
 
 class LeaderboardActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityLeaderboardBinding
     private lateinit var db: DatabaseHelper
+    private val adaptador = RankingAdapter()
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        activarBordeABorde()
         super.onCreate(savedInstanceState)
         binding = ActivityLeaderboardBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        binding.root.aplicarMargenesDeSistema()
 
         db = DatabaseHelper(this)
-        val records = db.obtenerLeaderboard()
-
-        val lineas = records.mapIndexed { index, r ->
-            val segundos = r.tiempo.toLong()
-            val tiempoTexto = if (segundos >= 60) {
-                String.format(
-                    java.util.Locale.US,
-                    "%02d:%02d",
-                    segundos / 60,
-                    segundos % 60
-                )
-            } else {
-                "${segundos}s"
-            }
-            val modoTexto = if (r.modo == "unJugador") "1 Jugador" else "2 Jugadores"
-            "${index + 1}. ${r.usuario}  -  $tiempoTexto  -  $modoTexto  -  ${r.fecha}"
+        binding.listaRanking.layoutManager = LinearLayoutManager(this)
+        binding.listaRanking.adapter = adaptador
+        binding.btnAtras.setOnClickListener { finish() }
+        binding.grupoDificultad.addOnButtonCheckedListener { _, idBoton, marcado ->
+            if (marcado) mostrarRanking(dificultadDeBoton(idBoton))
         }
 
-        val adapter = ArrayAdapter(
-            this,
-            android.R.layout.simple_list_item_1,
-            lineas.toTypedArray()
-        )
-        binding.lvLeaderboard.adapter = adapter
+        val inicial = Dificultad.desdeParejas(intent.getIntExtra(Extras.PAREJAS, Dificultad.FACIL.parejas))
+        binding.grupoDificultad.check(botonDeDificultad(inicial))
+    }
 
-        if (lineas.isEmpty()) {
-            binding.lvLeaderboard.adapter = ArrayAdapter(
-                this,
-                android.R.layout.simple_list_item_1,
-                arrayOf("Aún no hay récords guardados. Juega una partida de 1 Jugador para crear el primero.")
-            )
-        }
+    private fun mostrarRanking(dificultad: Dificultad) {
+        val posiciones = db.obtenerRanking(dificultad.parejas)
+        binding.txtDetalle.text = getString(R.string.ranking_detalle, dificultad.parejas)
+        adaptador.submitList(posiciones)
+        binding.vacio.isVisible = posiciones.isEmpty()
+        binding.listaRanking.isVisible = posiciones.isNotEmpty()
+    }
 
-        binding.btnVolver.setOnClickListener {
-            finish()
-        }
+    private fun dificultadDeBoton(idBoton: Int): Dificultad = when (idBoton) {
+        R.id.btnMedio -> Dificultad.MEDIO
+        R.id.btnDificil -> Dificultad.DIFICIL
+        else -> Dificultad.FACIL
+    }
+
+    private fun botonDeDificultad(dificultad: Dificultad): Int = when (dificultad) {
+        Dificultad.FACIL -> R.id.btnFacil
+        Dificultad.MEDIO -> R.id.btnMedio
+        Dificultad.DIFICIL -> R.id.btnDificil
     }
 }

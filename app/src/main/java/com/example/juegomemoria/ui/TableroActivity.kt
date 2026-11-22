@@ -1,368 +1,374 @@
 package com.example.juegomemoria.ui
 
+import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import android.util.TypedValue
-import android.view.Gravity
-import android.view.View
-import android.widget.FrameLayout
 import android.widget.GridLayout
-import android.widget.ImageView
-import android.widget.TextView
+import androidx.activity.addCallback
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.content.ContextCompat
+import androidx.core.view.doOnLayout
+import androidx.core.view.isInvisible
+import androidx.core.view.isVisible
 import com.bumptech.glide.Glide
 import com.example.juegomemoria.R
-import com.example.juegomemoria.data.Carta
 import com.example.juegomemoria.data.DatabaseHelper
-import com.example.juegomemoria.data.Record
-import com.example.juegomemoria.data.RepositorioImagenes
+import com.example.juegomemoria.data.RecordPartida
+import com.example.juegomemoria.data.RepositorioCartas
 import com.example.juegomemoria.databinding.ActivityTableroBinding
+import com.example.juegomemoria.databinding.ItemCartaBinding
+import com.example.juegomemoria.juego.CalculadoraTablero
+import com.example.juegomemoria.juego.Dificultad
+import com.example.juegomemoria.juego.PartidaMemoria
+import com.example.juegomemoria.juego.ReglasJuego
+import com.example.juegomemoria.juego.ResultadoComparacion
+import com.example.juegomemoria.juego.ResultadoVolteo
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import kotlin.math.ceil
-import kotlin.math.floor
-import kotlin.math.sqrt
 import kotlin.random.Random
 
 class TableroActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityTableroBinding
     private lateinit var db: DatabaseHelper
-    private val handler = Handler(Looper.getMainLooper())
+    private lateinit var repositorio: RepositorioCartas
+    private lateinit var jugadores: List<Jugador>
 
-    private var usuario = ""
-    private var jugador2 = ""
-    private var parejas = 4
-    private var modoDosJugadores = false
+    private val manejador = Handler(Looper.getMainLooper())
+    private val vistas = mutableListOf<ItemCartaBinding>()
 
-    private var rondaActual = 1
-    private var puntajeP1 = 0
-    private var puntajeP2 = 0
-    private var parejasRondaP1 = 0
-    private var parejasRondaP2 = 0
-    private var turnoActual = 0
-    private var turnoDelIntento = 0
-
-    private val cartas = mutableListOf<Carta>()
-    private val seleccionadas = mutableListOf<Int>()
-    private val vistas = mutableListOf<Pair<ImageView, TextView>>()
+    private var dificultad = Dificultad.FACIL
+    private var ronda = 1
+    private var marcadorTotal = listOf(0, 0)
+    private var partida: PartidaMemoria? = null
     private var bloqueado = true
-    private var encontradas = 0
+    private var cronometroActivo = false
+    private var pausadoEn = 0L
+    private var dialogoSalida: AlertDialog? = null
+
+    private val modoDosJugadores: Boolean get() = jugadores.size == 2
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        activarBordeABorde()
         super.onCreate(savedInstanceState)
         binding = ActivityTableroBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        binding.root.aplicarMargenesDeSistema()
 
-        db = DatabaseHelper(this)
-        usuario = intent.getStringExtra("usuario") ?: ""
-        jugador2 = intent.getStringExtra("jugador2") ?: ""
-        modoDosJugadores = jugador2.isNotEmpty()
-
-        if (modoDosJugadores) {
-            parejas = PAREJAS_POR_RONDA[0]
-            binding.cronometro.visibility = View.GONE
-            sortearTurno()
-        } else {
-            parejas = intent.getIntExtra("parejas", 4)
-            binding.cronometro.text = "Tiempo: 00:00"
-            binding.cronometro.visibility = View.VISIBLE
+        jugadores = leerJugadores() ?: run {
+            finish()
+            return
         }
+        db = DatabaseHelper(this)
+        repositorio = RepositorioCartas.crear(this)
+        dificultad = Dificultad.desdeParejas(intent.getIntExtra(Extras.PAREJAS, Dificultad.FACIL.parejas))
 
-        binding.txtEncabezado.text = encabezado()
-        binding.txtEstado.text = estadoJuego()
-        binding.btnVolver.setOnClickListener { finish() }
+        binding.panelUnJugador.isVisible = !modoDosJugadores
+        binding.panelDosJugadores.isVisible = modoDosJugadores
+        binding.btnSalir.setOnClickListener { confirmarSalida() }
+        onBackPressedDispatcher.addCallback(this) { confirmarSalida() }
+        binding.contenedorTablero.doOnLayout { cargarRonda() }
+    }
 
-        cargarTablero()
+    override fun onStart() {
+        super.onStart()
+        if (cronometroActivo && pausadoEn > 0) {
+            binding.cronometro.base += SystemClock.elapsedRealtime() - pausadoEn
+            pausadoEn = 0
+            binding.cronometro.start()
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (cronometroActivo) {
+            pausadoEn = SystemClock.elapsedRealtime()
+            binding.cronometro.stop()
+        }
     }
 
     override fun onDestroy() {
         super.onDestroy()
-        handler.removeCallbacksAndMessages(null)
+        manejador.removeCallbacksAndMessages(null)
     }
 
-    private fun encabezado(): String =
-        if (modoDosJugadores)
-            "Ronda $rondaActual de ${PAREJAS_POR_RONDA.size}  •  ${PAREJAS_POR_RONDA[rondaActual - 1]} parejas\nJugador 1: $usuario   vs   Jugador 2: $jugador2"
-        else
-            "Jugador: $usuario\nParejas: $parejas"
-
-    private fun sortearTurno() {
-        turnoActual = if (Random.nextBoolean()) 1 else 2
+    private fun leerJugadores(): List<Jugador>? {
+        val jugador1 = intent.leerJugador(Extras.USUARIO_ID, Extras.USUARIO_NOMBRE) ?: return null
+        val jugador2 = intent.leerJugador(Extras.RIVAL_ID, Extras.RIVAL_NOMBRE)
+        return listOfNotNull(jugador1, jugador2)
     }
 
-    private fun nombreTurno(): String = if (turnoActual == 1) usuario else jugador2
+    private fun parejasActuales(): Int =
+        if (modoDosJugadores) ReglasJuego.parejasDeRonda(ronda) else dificultad.parejas
 
-    private fun cargarTablero() {
+    private fun cargarRonda() {
         bloqueado = true
-        binding.pbCargando.visibility = View.VISIBLE
-        binding.txtCargando.visibility = View.VISIBLE
-
-        val pagina = Random.nextInt(1, 13)
-
-        RepositorioImagenes.obtenerUrls(parejas, pagina) { urls, error ->
-            runOnUiThread {
-                binding.pbCargando.visibility = View.INVISIBLE
-                binding.txtCargando.visibility = View.INVISIBLE
-                if (urls != null) {
-                    prepararCartas(urls)
-                    construirTablero()
-                } else {
-                    dialogoError(error ?: "Error desconocido")
-                }
-            }
-        }
-    }
-
-    private fun dialogoError(mensaje: String) {
-        AlertDialog.Builder(this)
-            .setTitle("Sin conexión")
-            .setMessage("$mensaje\n\nVerifica tu conexión a internet e intenta de nuevo.")
-            .setPositiveButton("Reintentar") { _, _ -> cargarTablero() }
-            .setNegativeButton("Volver") { _, _ -> finish() }
-            .setCancelable(false)
-            .show()
-    }
-
-    private fun prepararCartas(urls: List<String>) {
-        cartas.clear()
-        encontradas = 0
-        seleccionadas.clear()
-        val unidades = urls.flatMapIndexed { indice, url ->
-            listOf(Carta(par = indice, url = url), Carta(par = indice, url = url))
-        }
-        cartas.addAll(unidades.shuffled())
-    }
-
-    private fun construirTablero() {
+        partida = null
         vistas.clear()
         binding.glTablero.removeAllViews()
-
-        val columnas = ceil(sqrt(cartas.size.toDouble())).toInt()
-        binding.glTablero.columnCount = columnas
-
-        val metricas = resources.displayMetrics
-        val gap = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 8f, metricas).toInt()
-        val disponibles = metricas.widthPixels - binding.glTablero.paddingStart - binding.glTablero.paddingEnd
-        val lado = floor((disponibles - gap * (columnas + 1)) / columnas.toDouble()).toInt()
-
-        cartas.forEachIndexed { indice, _ ->
-            val tarjeta = FrameLayout(this)
-
-            val paramsTarjeta = GridLayout.LayoutParams(
-                GridLayout.spec(GridLayout.UNDEFINED, 1f),
-                GridLayout.spec(GridLayout.UNDEFINED, 1f)
-            )
-            paramsTarjeta.width = lado
-            paramsTarjeta.height = lado
-            paramsTarjeta.setMargins(gap / 2, gap / 2, gap / 2, gap / 2)
-            tarjeta.layoutParams = paramsTarjeta
-            tarjeta.setBackgroundResource(R.drawable.fondo_carta)
-            tarjeta.setOnClickListener { voltearCarta(indice) }
-
-            val imagen = ImageView(this)
-            imagen.layoutParams = FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.MATCH_PARENT
-            )
-            imagen.scaleType = ImageView.ScaleType.CENTER_CROP
-
-            val tapa = TextView(this)
-            tapa.layoutParams = FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT,
-                FrameLayout.LayoutParams.WRAP_CONTENT,
-                Gravity.CENTER
-            )
-            tapa.text = "?"
-            tapa.textSize = 24f
-            tapa.setTextColor(ContextCompat.getColor(this, android.R.color.white))
-
-            tarjeta.addView(imagen)
-            tarjeta.addView(tapa)
-            vistas.add(imagen to tapa)
-            binding.glTablero.addView(tarjeta)
+        binding.cargando.isVisible = true
+        prepararEncabezado()
+        repositorio.obtenerImagenes(parejasActuales()) { resultado ->
+            if (isFinishing || isDestroyed) return@obtenerImagenes
+            binding.cargando.isVisible = false
+            resultado.onSuccess(::iniciarPartida).onFailure(::mostrarErrorDeCarga)
         }
+    }
 
-        if (!modoDosJugadores) {
-            binding.cronometro.stop()
+    private fun prepararEncabezado() {
+        if (modoDosJugadores) {
+            binding.txtTitulo.text = getString(R.string.tablero_titulo_dos_jugadores, ronda, ReglasJuego.TOTAL_RONDAS)
+            binding.txtSubtitulo.text = getString(R.string.tablero_subtitulo_dos_jugadores, parejasActuales())
+            binding.txtNombreJugador1.text = jugadores[0].nombre
+            binding.txtNombreJugador2.text = jugadores[1].nombre
+        } else {
+            binding.txtTitulo.text = getString(R.string.tablero_titulo_un_jugador, nombreDificultad(dificultad))
+            binding.txtSubtitulo.text =
+                getString(R.string.tablero_subtitulo_un_jugador, jugadores[0].nombre, dificultad.parejas)
+            detenerCronometro()
+            binding.cronometro.base = SystemClock.elapsedRealtime()
+        }
+    }
+
+    private fun detenerCronometro() {
+        cronometroActivo = false
+        pausadoEn = 0
+        binding.cronometro.stop()
+    }
+
+    private fun iniciarPartida(imagenes: List<String>) {
+        val jugadorInicial = if (modoDosJugadores) Random.nextInt(jugadores.size) else 0
+        val nueva = PartidaMemoria(imagenes, jugadores.size, jugadorInicial)
+        partida = nueva
+        construirTablero(nueva)
+        actualizarMarcador(nueva)
+        if (modoDosJugadores) {
+            mostrarEstado(getString(R.string.estado_sorteo, jugadores[jugadorInicial].nombre))
+        } else {
+            mostrarEstado(getString(R.string.estado_un_jugador))
             binding.cronometro.base = SystemClock.elapsedRealtime()
             binding.cronometro.start()
+            cronometroActivo = true
         }
-
         bloqueado = false
-        actualizarEstado()
     }
 
-    private fun voltearCarta(indice: Int) {
+    private fun construirTablero(actual: PartidaMemoria) {
+        val separacion = resources.getDimensionPixelSize(R.dimen.separacion_cartas)
+        val disposicion = CalculadoraTablero.calcular(
+            totalCartas = actual.cartas.size,
+            anchoDisponible = binding.contenedorTablero.width,
+            altoDisponible = binding.contenedorTablero.height,
+            separacion = separacion,
+            anchoMaximo = resources.getDimensionPixelSize(R.dimen.ancho_maximo_carta)
+        )
+        binding.glTablero.columnCount = disposicion.columnas
+        actual.cartas.forEachIndexed { indice, carta ->
+            val vista = ItemCartaBinding.inflate(layoutInflater, binding.glTablero, false)
+            vista.root.layoutParams = GridLayout.LayoutParams().apply {
+                width = disposicion.anchoCarta
+                height = disposicion.altoCarta
+                setMargins(separacion / 2, separacion / 2, separacion / 2, separacion / 2)
+            }
+            Glide.with(this)
+                .load(carta.imagen)
+                .override(disposicion.anchoCarta, disposicion.altoCarta)
+                .centerCrop()
+                .into(vista.imgCara)
+            vista.root.setOnClickListener { alPulsarCarta(indice) }
+            vistas.add(vista)
+            binding.glTablero.addView(vista.root)
+            AnimacionesCarta.entrada(vista.root, indice)
+        }
+    }
+
+    private fun alPulsarCarta(indice: Int) {
+        val actual = partida ?: return
         if (bloqueado) return
-        val carta = cartas[indice]
-        if (carta.volteada || carta.emparejada) return
-
-        if (seleccionadas.isEmpty() && modoDosJugadores) {
-            turnoDelIntento = turnoActual
-        }
-
-        carta.volteada = true
-        seleccionadas.add(indice)
-        mostrarCara(indice)
-
-        if (seleccionadas.size == 2) {
-            bloqueado = true
-            handler.postDelayed({ comprobarPareja() }, 650)
+        when (actual.voltear(indice)) {
+            ResultadoVolteo.Ignorado -> Unit
+            is ResultadoVolteo.PrimeraCarta -> descubrir(indice)
+            is ResultadoVolteo.SegundaCarta -> {
+                bloqueado = true
+                descubrir(indice)
+                manejador.postDelayed({ resolverJugada(actual) }, RETRASO_COMPARACION_MS)
+            }
         }
     }
 
-    private fun mostrarCara(indice: Int) {
-        val (imagen, tapa) = vistas[indice]
-        tapa.visibility = View.GONE
-        Glide.with(this)
-            .load(cartas[indice].url)
-            .centerCrop()
-            .into(imagen)
+    private fun descubrir(indice: Int) {
+        vistas[indice].root.contentDescription = getString(R.string.carta_visible)
+        AnimacionesCarta.voltear(vistas[indice], mostrarCara = true)
     }
 
-    private fun taparCarta(indice: Int) {
-        val (imagen, tapa) = vistas[indice]
-        tapa.visibility = View.VISIBLE
-        imagen.setImageResource(0)
+    private fun resolverJugada(actual: PartidaMemoria) {
+        when (val resultado = actual.resolver()) {
+            is ResultadoComparacion.Pareja -> alEncontrarPareja(actual, resultado)
+            is ResultadoComparacion.Fallo -> alFallar(actual, resultado)
+        }
     }
 
-    private fun comprobarPareja() {
-        val primera = seleccionadas[0]
-        val segunda = seleccionadas[1]
-
-        if (cartas[primera].par == cartas[segunda].par) {
-            cartas[primera].emparejada = true
-            cartas[segunda].emparejada = true
-            encontradas++
-
-            if (modoDosJugadores) {
-                if (turnoDelIntento == 1) {
-                    puntajeP1++
-                    parejasRondaP1++
-                } else {
-                    puntajeP2++
-                    parejasRondaP2++
-                }
-            }
-
-            seleccionadas.clear()
-            bloqueado = false
-            actualizarEstado()
-
-            if (encontradas == parejas) {
-                if (modoDosJugadores && rondaActual < PAREJAS_POR_RONDA.size) {
-                    handler.postDelayed({ dialogoFinDeRonda() }, 400)
-                } else if (modoDosJugadores) {
-                    handler.postDelayed({ dialogoFinal() }, 400)
-                } else {
-                    handler.postDelayed({ mostrarVictoria() }, 400)
-                }
-            }
+    private fun alEncontrarPareja(actual: PartidaMemoria, pareja: ResultadoComparacion.Pareja) {
+        listOf(pareja.primera, pareja.segunda).forEach { indice ->
+            vistas[indice].root.contentDescription = getString(R.string.carta_emparejada)
+            AnimacionesCarta.celebrarPareja(vistas[indice].root)
+        }
+        actualizarMarcador(actual)
+        mostrarEstado(
+            if (modoDosJugadores) getString(R.string.estado_pareja_sigue, jugadores[pareja.jugador].nombre)
+            else getString(R.string.estado_pareja)
+        )
+        if (pareja.tableroCompleto) {
+            manejador.postDelayed({ alCompletarTablero(actual) }, RETRASO_FIN_MS)
         } else {
-            cartas[primera].volteada = false
-            cartas[segunda].volteada = false
-            taparCarta(primera)
-            taparCarta(segunda)
-            seleccionadas.clear()
-
-            if (modoDosJugadores) {
-                turnoActual = if (turnoActual == 1) 2 else 1
-            }
-
             bloqueado = false
-            actualizarEstado()
         }
     }
 
-    private fun actualizarEstado() {
-        binding.txtEstado.text = estadoJuego()
+    private fun alFallar(actual: PartidaMemoria, fallo: ResultadoComparacion.Fallo) {
+        listOf(fallo.primera, fallo.segunda).forEach { indice ->
+            vistas[indice].root.contentDescription = getString(R.string.carta_oculta)
+        }
+        AnimacionesCarta.voltear(vistas[fallo.primera], mostrarCara = false)
+        AnimacionesCarta.voltear(vistas[fallo.segunda], mostrarCara = false) { bloqueado = false }
+        actualizarMarcador(actual)
+        mostrarEstado(
+            if (modoDosJugadores) getString(R.string.estado_fallo, jugadores[fallo.siguienteTurno].nombre)
+            else getString(R.string.estado_fallo_un_jugador)
+        )
     }
 
-    private fun estadoJuego(): String =
-        if (modoDosJugadores)
-            "Turno de: ${nombreTurno()}  •  Parejas de la ronda: $encontradas/$parejas\nP1 ($usuario): $puntajeP1   |   P2 ($jugador2): $puntajeP2"
-        else
-            "Parejas: $encontradas/$parejas"
+    private fun actualizarMarcador(actual: PartidaMemoria) {
+        if (!modoDosJugadores) {
+            binding.txtMovimientos.text = actual.movimientos.toString()
+            binding.txtParejas.text = getString(R.string.valor_parejas, actual.parejasEncontradas, actual.totalParejas)
+            return
+        }
+        val totales = ReglasJuego.sumarMarcadores(marcadorTotal, actual.parejasPorJugador)
+        binding.txtPuntosJugador1.text = totales[0].toString()
+        binding.txtPuntosJugador2.text = totales[1].toString()
+        AnimacionesCarta.marcarTurno(binding.tarjetaJugador1, activa = actual.turno == 0)
+        AnimacionesCarta.marcarTurno(binding.tarjetaJugador2, activa = actual.turno == 1)
+        binding.txtTurnoJugador1.isInvisible = actual.turno != 0
+        binding.txtTurnoJugador2.isInvisible = actual.turno != 1
+    }
 
-    private fun dialogoFinDeRonda() {
-        val mensaje = "Parejas de la ronda $rondaActual:\nP1 ($usuario): $parejasRondaP1\nP2 ($jugador2): $parejasRondaP2\n\nMarcador acumulado:\nP1: $puntajeP1   |   P2: $puntajeP2\n\nLa siguiente ronda tendrá ${PAREJAS_POR_RONDA[rondaActual]} parejas y el turno inicial se sorteará de nuevo."
+    private fun mostrarEstado(texto: String) = AnimacionesCarta.cambiarTexto(binding.txtEstado, texto)
 
-        AlertDialog.Builder(this)
-            .setTitle("Fin de la ronda $rondaActual")
+    private fun alCompletarTablero(actual: PartidaMemoria) {
+        dialogoSalida?.dismiss()
+        if (!modoDosJugadores) {
+            detenerCronometro()
+            registrarVictoria(actual)
+            return
+        }
+        marcadorTotal = ReglasJuego.sumarMarcadores(marcadorTotal, actual.parejasPorJugador)
+        if (ronda < ReglasJuego.TOTAL_RONDAS) dialogoFinDeRonda(actual) else dialogoFinal()
+    }
+
+    private fun registrarVictoria(actual: PartidaMemoria) {
+        val segundos = ((SystemClock.elapsedRealtime() - binding.cronometro.base) / MILIS_POR_SEGUNDO).toInt()
+        val fecha = SimpleDateFormat(FORMATO_FECHA, Locale.getDefault()).format(Date())
+        val record = RecordPartida(jugadores[0].id, segundos, actual.movimientos, dificultad.parejas, fecha)
+        val tiempo = formatearTiempo(segundos.toLong())
+        val nivel = nombreDificultad(dificultad)
+        val mensaje = if (db.insertarRecord(record) > 0) {
+            val puesto = db.posicionEnRanking(record)
+            if (puesto == 1) getString(R.string.dialogo_victoria_record, nivel, tiempo, actual.movimientos)
+            else getString(R.string.dialogo_victoria_mensaje, tiempo, actual.movimientos, nivel, puesto)
+        } else {
+            getString(R.string.dialogo_victoria_error, tiempo, actual.movimientos)
+        }
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.dialogo_victoria_titulo)
             .setMessage(mensaje)
-            .setPositiveButton("Jugar ronda ${rondaActual + 1}") { _, _ ->
-                rondaActual++
-                iniciarNuevaRonda()
-            }
-            .setNegativeButton("Abandonar partida") { _, _ -> finish() }
             .setCancelable(false)
+            .setPositiveButton(R.string.btn_jugar_otra) { _, _ -> cargarRonda() }
+            .setNeutralButton(R.string.btn_ver_tabla) { _, _ -> abrirRanking() }
+            .setNegativeButton(R.string.btn_volver_menu) { _, _ -> finish() }
             .show()
     }
 
-    private fun iniciarNuevaRonda() {
-        parejas = PAREJAS_POR_RONDA[rondaActual - 1]
-        parejasRondaP1 = 0
-        parejasRondaP2 = 0
-        sortearTurno()
-        binding.txtEncabezado.text = encabezado()
-        actualizarEstado()
-        cargarTablero()
+    private fun abrirRanking() {
+        startActivity(Intent(this, LeaderboardActivity::class.java).putExtra(Extras.PAREJAS, dificultad.parejas))
+        finish()
+    }
+
+    private fun dialogoFinDeRonda(actual: PartidaMemoria) {
+        val (jugador1, jugador2) = jugadores
+        val mensaje = getString(
+            R.string.dialogo_ronda_mensaje,
+            jugador1.nombre, actual.parejasPorJugador[0],
+            jugador2.nombre, actual.parejasPorJugador[1],
+            marcadorTotal[0], marcadorTotal[1],
+            ReglasJuego.parejasDeRonda(ronda + 1)
+        )
+        MaterialAlertDialogBuilder(this)
+            .setTitle(getString(R.string.dialogo_ronda_titulo, ronda))
+            .setMessage(mensaje)
+            .setCancelable(false)
+            .setPositiveButton(getString(R.string.btn_siguiente_ronda, ronda + 1)) { _, _ ->
+                ronda++
+                cargarRonda()
+            }
+            .setNegativeButton(R.string.btn_abandonar) { _, _ -> finish() }
+            .show()
     }
 
     private fun dialogoFinal() {
-        val mensaje = when {
-            puntajeP1 > puntajeP2 -> "¡Ganó $usuario (P1)!\nP1: $puntajeP1 parejas   |   P2: $puntajeP2 parejas"
-            puntajeP2 > puntajeP1 -> "¡Ganó $jugador2 (P2)!\nP1: $puntajeP1 parejas   |   P2: $puntajeP2 parejas"
-            else -> "¡Empate!\nP1 ($usuario): $puntajeP1 parejas   |   P2 ($jugador2): $puntajeP2 parejas"
-        }
-
-        AlertDialog.Builder(this)
-            .setTitle("Partida finalizada — Rondas completadas: ${PAREJAS_POR_RONDA.size}")
+        val (jugador1, jugador2) = jugadores
+        val titulo = ReglasJuego.ganador(marcadorTotal)
+            ?.let { getString(R.string.dialogo_final_titulo, jugadores[it].nombre) }
+            ?: getString(R.string.dialogo_final_empate)
+        val mensaje = getString(
+            R.string.dialogo_final_mensaje,
+            ReglasJuego.TOTAL_RONDAS,
+            jugador1.nombre, marcadorTotal[0],
+            jugador2.nombre, marcadorTotal[1]
+        )
+        MaterialAlertDialogBuilder(this)
+            .setTitle(titulo)
             .setMessage(mensaje)
-            .setPositiveButton("Volver al menú") { _, _ -> finish() }
             .setCancelable(false)
+            .setPositiveButton(R.string.btn_revancha) { _, _ -> reiniciarTorneo() }
+            .setNegativeButton(R.string.btn_volver_menu) { _, _ -> finish() }
             .show()
     }
 
-    private fun formatearTiempo(segundos: Long): String {
-        val minutos = segundos / 60
-        val resto = segundos % 60
-        return String.format(Locale.US, "%02d:%02d", minutos, resto)
+    private fun reiniciarTorneo() {
+        ronda = 1
+        marcadorTotal = listOf(0, 0)
+        cargarRonda()
     }
 
-    private fun mostrarVictoria() {
-        binding.cronometro.stop()
-        val segundos = (SystemClock.elapsedRealtime() - binding.cronometro.base) / 1000
-        val fecha = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault()).format(Date())
-        val resultado = db.insertarRecord(
-            Record(
-                usuario = usuario,
-                tiempo = segundos.toInt(),
-                modo = "unJugador",
-                fecha = fecha
-            )
-        )
-        val mensaje = if (resultado > 0) {
-            "¡Resolviste el memorama, $usuario!\nTiempo final: ${formatearTiempo(segundos)}\nTu récord fue guardado en la tabla de posiciones."
-        } else {
-            "¡Resolviste el memorama, $usuario!\nTiempo final: ${formatearTiempo(segundos)}\nNo se pudo guardar el récord."
-        }
-
-        AlertDialog.Builder(this)
-            .setTitle("Partida completada")
-            .setMessage(mensaje)
-            .setPositiveButton("Volver al menú") { _, _ -> finish() }
+    private fun mostrarErrorDeCarga(error: Throwable) {
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.dialogo_error_titulo)
+            .setMessage(error.message ?: getString(R.string.error_desconocido))
             .setCancelable(false)
+            .setPositiveButton(R.string.btn_reintentar) { _, _ -> cargarRonda() }
+            .setNegativeButton(R.string.btn_volver) { _, _ -> finish() }
+            .show()
+    }
+
+    private fun confirmarSalida() {
+        if (dialogoSalida?.isShowing == true) return
+        dialogoSalida = MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.dialogo_salir_titulo)
+            .setMessage(R.string.dialogo_salir_mensaje)
+            .setPositiveButton(R.string.btn_abandonar) { _, _ -> finish() }
+            .setNegativeButton(R.string.btn_seguir_jugando, null)
             .show()
     }
 
     companion object {
-        private val PAREJAS_POR_RONDA = intArrayOf(3, 4, 5, 6, 7, 9, 11)
+        private const val RETRASO_COMPARACION_MS = 700L
+        private const val RETRASO_FIN_MS = 450L
+        private const val MILIS_POR_SEGUNDO = 1000L
+        private const val FORMATO_FECHA = "dd/MM/yyyy HH:mm"
     }
 }

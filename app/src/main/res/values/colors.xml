@@ -1,8 +1,26 @@
 <resources>
-    <color name="purple_500">#FF6200EE</color>
-    <color name="purple_700">#FF3700B3</color>
-    <color name="teal_200">#FF03DAC5</color>
-    <color name="teal_700">#FF018786</color>
-    <color name="black">#FF000000</color>
-    <color name="white">#FFFFFFFF</color>
+    <color name="vino">#FF780417</color>
+    <color name="vino_claro">#FF8E0A20</color>
+    <color name="vino_profundo">#FF5E0312</color>
+    <color name="vino_oscuro">#FF40020C</color>
+    <color name="vino_contenedor">#FFFFDAD8</color>
+    <color name="dorado">#FFC9A24A</color>
+    <color name="dorado_oscuro">#FF8A6417</color>
+    <color name="dorado_contenedor">#FFFBE7BE</color>
+    <color name="dorado_profundo">#FF2B1D00</color>
+    <color name="plata">#FFC4C7CE</color>
+    <color name="bronce">#FFD39B6D</color>
+    <color name="crema_fondo">#FFFBF1E6</color>
+    <color name="crema_superficie">#FFFFFBF7</color>
+    <color name="crema_variante">#FFF3E3D5</color>
+    <color name="superficie_baja">#FFFFF7F0</color>
+    <color name="superficie">#FFFBEFE5</color>
+    <color name="superficie_alta">#FFF6E8DC</color>
+    <color name="superficie_maxima">#FFF0E1D4</color>
+    <color name="tinta">#FF221A16</color>
+    <color name="tinta_suave">#FF574640</color>
+    <color name="contorno">#FF8A7369</color>
+    <color name="contorno_suave">#FFDDC5B9</color>
+    <color name="blanco">#FFFFFFFF</color>
+    <color name="error">#FFB3261E</color>
 </resources>

@@ -2,145 +2,147 @@ package com.example.juegomemoria.data
 
 import android.content.ContentValues
 import android.content.Context
+import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import com.example.juegomemoria.util.Seguridad
+import com.example.juegomemoria.util.Validaciones
 
 class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, NOMBRE_DB, null, VERSION_DB) {
 
-    companion object {
-        private const val NOMBRE_DB = "juego_memoria.db"
-        private const val VERSION_DB = 1
-        const val TABLA_USUARIOS = "usuarios"
-        const val TABLA_RECORDS = "records"
-        const val COL_ID = "id"
-        const val COL_USUARIO = "usuario"
-        const val COL_CORREO = "correo"
-        const val COL_CONTRASENA = "contrasena"
-        const val COL_TIEMPO = "tiempo"
-        const val COL_MODO = "modo"
-        const val COL_FECHA = "fecha"
+    override fun onConfigure(db: SQLiteDatabase) {
+        super.onConfigure(db)
+        db.setForeignKeyConstraintsEnabled(true)
     }
-
-    private val CREATE_TABLE_USUARIOS =
-        "CREATE TABLE $TABLA_USUARIOS ($COL_ID INTEGER PRIMARY KEY AUTOINCREMENT, $COL_USUARIO TEXT UNIQUE NOT NULL, $COL_CORREO TEXT NOT NULL, $COL_CONTRASENA TEXT NOT NULL)"
-
-    private val CREATE_TABLE_RECORDS =
-        "CREATE TABLE $TABLA_RECORDS ($COL_ID INTEGER PRIMARY KEY AUTOINCREMENT, $COL_USUARIO TEXT NOT NULL, $COL_TIEMPO INTEGER NOT NULL, $COL_MODO TEXT NOT NULL, $COL_FECHA TEXT NOT NULL, FOREIGN KEY($COL_USUARIO) REFERENCES $TABLA_USUARIOS($COL_USUARIO))"
 
     override fun onCreate(db: SQLiteDatabase) {
-        db.execSQL(CREATE_TABLE_USUARIOS)
-        db.execSQL(CREATE_TABLE_RECORDS)
+        db.execSQL(CREAR_USUARIOS)
+        db.execSQL(CREAR_RECORDS)
+        db.execSQL(CREAR_INDICE_RECORDS)
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+    override fun onUpgrade(db: SQLiteDatabase, versionAnterior: Int, versionNueva: Int) {
         db.execSQL("DROP TABLE IF EXISTS $TABLA_RECORDS")
         db.execSQL("DROP TABLE IF EXISTS $TABLA_USUARIOS")
         onCreate(db)
     }
 
-    fun insertarUsuario(usuario: Usuario): Long {
-        val db = writableDatabase
+    fun registrarUsuario(nombre: String, correo: String, contrasena: String): ResultadoRegistro {
+        val nombreLimpio = nombre.trim()
+        val correoNormalizado = Validaciones.normalizarCorreo(correo)
+        if (existe(COL_CORREO, correoNormalizado)) return ResultadoRegistro.CorreoEnUso
+        if (existe(COL_NOMBRE, nombreLimpio)) return ResultadoRegistro.NombreEnUso
+        val sal = Seguridad.generarSal()
         val valores = ContentValues().apply {
-            put(COL_USUARIO, usuario.usuario)
-            put(COL_CORREO, usuario.correo)
-            put(COL_CONTRASENA, usuario.contrasena)
+            put(COL_NOMBRE, nombreLimpio)
+            put(COL_CORREO, correoNormalizado)
+            put(COL_HASH, Seguridad.hash(contrasena, sal))
+            put(COL_SAL, sal)
         }
-        return db.insert(TABLA_USUARIOS, null, valores)
-    }
-
-    fun existeUsuario(usuario: String): Boolean {
-        val db = readableDatabase
-        val cursor = db.query(
-            TABLA_USUARIOS,
-            arrayOf(COL_ID),
-            "$COL_USUARIO = ?",
-            arrayOf(usuario),
-            null,
-            null,
-            null
-        )
-        val existe = cursor.count > 0
-        cursor.close()
-        return existe
-    }
-
-    fun validarCredenciales(usuario: String, contrasena: String): Boolean {
-        val db = readableDatabase
-        val cursor = db.query(
-            TABLA_USUARIOS,
-            arrayOf(COL_ID),
-            "$COL_USUARIO = ? AND $COL_CONTRASENA = ?",
-            arrayOf(usuario, contrasena),
-            null,
-            null,
-            null
-        )
-        val valido = cursor.count > 0
-        cursor.close()
-        return valido
-    }
-
-    fun obtenerUsuario(usuario: String): Usuario? {
-        val db = readableDatabase
-        val cursor = db.query(
-            TABLA_USUARIOS,
-            null,
-            "$COL_USUARIO = ?",
-            arrayOf(usuario),
-            null,
-            null,
-            null
-        )
-        var resultado: Usuario? = null
-        if (cursor.moveToFirst()) {
-            resultado = Usuario(
-                id = cursor.getInt(cursor.getColumnIndexOrThrow(COL_ID)),
-                usuario = cursor.getString(cursor.getColumnIndexOrThrow(COL_USUARIO)),
-                correo = cursor.getString(cursor.getColumnIndexOrThrow(COL_CORREO)),
-                contrasena = cursor.getString(cursor.getColumnIndexOrThrow(COL_CONTRASENA))
-            )
+        val id = writableDatabase.insert(TABLA_USUARIOS, null, valores)
+        return if (id > 0) {
+            ResultadoRegistro.Exito(Usuario(id, nombreLimpio, correoNormalizado))
+        } else {
+            ResultadoRegistro.Error
         }
-        cursor.close()
-        return resultado
     }
 
-    fun insertarRecord(record: Record): Long {
-        val db = writableDatabase
+    fun autenticar(correo: String, contrasena: String): Usuario? {
+        val columnas = arrayOf(COL_ID, COL_NOMBRE, COL_CORREO, COL_HASH, COL_SAL)
+        val filtro = arrayOf(Validaciones.normalizarCorreo(correo))
+        return readableDatabase.query(TABLA_USUARIOS, columnas, "$COL_CORREO = ?", filtro, null, null, null)
+            .use { cursor ->
+                if (!cursor.moveToFirst()) return null
+                val hash = cursor.texto(COL_HASH)
+                val sal = cursor.texto(COL_SAL)
+                if (!Seguridad.verificar(contrasena, sal, hash)) return null
+                Usuario(
+                    id = cursor.getLong(cursor.getColumnIndexOrThrow(COL_ID)),
+                    nombre = cursor.texto(COL_NOMBRE),
+                    correo = cursor.texto(COL_CORREO)
+                )
+            }
+    }
+
+    fun existeCorreo(correo: String): Boolean = existe(COL_CORREO, Validaciones.normalizarCorreo(correo))
+
+    fun insertarRecord(record: RecordPartida): Long {
         val valores = ContentValues().apply {
-            put(COL_USUARIO, record.usuario)
-            put(COL_TIEMPO, record.tiempo)
-            put(COL_MODO, record.modo)
+            put(COL_USUARIO_ID, record.usuarioId)
+            put(COL_TIEMPO, record.tiempoSegundos)
+            put(COL_MOVIMIENTOS, record.movimientos)
+            put(COL_PAREJAS, record.parejas)
             put(COL_FECHA, record.fecha)
         }
-        return db.insert(TABLA_RECORDS, null, valores)
+        return writableDatabase.insert(TABLA_RECORDS, null, valores)
     }
 
-    fun obtenerLeaderboard(): List<Record> {
-        val lista = mutableListOf<Record>()
-        val db = readableDatabase
-        val cursor = db.query(
-            TABLA_RECORDS,
-            null,
-            null,
-            null,
-            null,
-            null,
-            "$COL_TIEMPO ASC",
-            "10"
-        )
-        if (cursor.moveToFirst()) {
-            do {
-                val record = Record(
-                    id = cursor.getInt(cursor.getColumnIndexOrThrow(COL_ID)),
-                    usuario = cursor.getString(cursor.getColumnIndexOrThrow(COL_USUARIO)),
-                    tiempo = cursor.getInt(cursor.getColumnIndexOrThrow(COL_TIEMPO)),
-                    modo = cursor.getString(cursor.getColumnIndexOrThrow(COL_MODO)),
-                    fecha = cursor.getString(cursor.getColumnIndexOrThrow(COL_FECHA))
-                )
-                lista.add(record)
-            } while (cursor.moveToNext())
+    fun obtenerRanking(parejas: Int, limite: Int = LIMITE_RANKING): List<PosicionRanking> {
+        val sql = "SELECT u.$COL_NOMBRE, r.$COL_TIEMPO, r.$COL_MOVIMIENTOS, r.$COL_FECHA " +
+            "FROM $TABLA_RECORDS r INNER JOIN $TABLA_USUARIOS u ON u.$COL_ID = r.$COL_USUARIO_ID " +
+            "WHERE r.$COL_PAREJAS = ? " +
+            "ORDER BY r.$COL_TIEMPO ASC, r.$COL_MOVIMIENTOS ASC, r.$COL_ID ASC LIMIT $limite"
+        return readableDatabase.rawQuery(sql, arrayOf(parejas.toString())).use { cursor ->
+            buildList {
+                while (cursor.moveToNext()) {
+                    add(PosicionRanking(cursor.getString(0), cursor.getInt(1), cursor.getInt(2), cursor.getString(3)))
+                }
+            }
         }
-        cursor.close()
-        return lista
+    }
+
+    fun posicionEnRanking(record: RecordPartida): Int {
+        val sql = "SELECT COUNT(*) FROM $TABLA_RECORDS WHERE $COL_PAREJAS = ? " +
+            "AND ($COL_TIEMPO < ? OR ($COL_TIEMPO = ? AND $COL_MOVIMIENTOS <= ?))"
+        val argumentos = listOf(record.parejas, record.tiempoSegundos, record.tiempoSegundos, record.movimientos)
+            .map { it.toString() }
+            .toTypedArray()
+        return readableDatabase.rawQuery(sql, argumentos).use { cursor ->
+            if (cursor.moveToFirst()) cursor.getInt(0).coerceAtLeast(1) else 1
+        }
+    }
+
+    private fun existe(columna: String, valor: String): Boolean =
+        readableDatabase.query(TABLA_USUARIOS, arrayOf(COL_ID), "$columna = ?", arrayOf(valor), null, null, null, "1")
+            .use { it.count > 0 }
+
+    private fun Cursor.texto(columna: String): String = getString(getColumnIndexOrThrow(columna))
+
+    companion object {
+        private const val NOMBRE_DB = "juego_memoria.db"
+        private const val VERSION_DB = 2
+        private const val LIMITE_RANKING = 10
+
+        private const val TABLA_USUARIOS = "usuarios"
+        private const val TABLA_RECORDS = "records"
+        private const val COL_ID = "id"
+        private const val COL_NOMBRE = "nombre"
+        private const val COL_CORREO = "correo"
+        private const val COL_HASH = "hash"
+        private const val COL_SAL = "sal"
+        private const val COL_USUARIO_ID = "usuario_id"
+        private const val COL_TIEMPO = "tiempo"
+        private const val COL_MOVIMIENTOS = "movimientos"
+        private const val COL_PAREJAS = "parejas"
+        private const val COL_FECHA = "fecha"
+
+        private const val CREAR_USUARIOS = "CREATE TABLE $TABLA_USUARIOS (" +
+            "$COL_ID INTEGER PRIMARY KEY AUTOINCREMENT, " +
+            "$COL_NOMBRE TEXT NOT NULL UNIQUE COLLATE NOCASE, " +
+            "$COL_CORREO TEXT NOT NULL UNIQUE COLLATE NOCASE, " +
+            "$COL_HASH TEXT NOT NULL, " +
+            "$COL_SAL TEXT NOT NULL)"
+
+        private const val CREAR_RECORDS = "CREATE TABLE $TABLA_RECORDS (" +
+            "$COL_ID INTEGER PRIMARY KEY AUTOINCREMENT, " +
+            "$COL_USUARIO_ID INTEGER NOT NULL, " +
+            "$COL_TIEMPO INTEGER NOT NULL, " +
+            "$COL_MOVIMIENTOS INTEGER NOT NULL, " +
+            "$COL_PAREJAS INTEGER NOT NULL, " +
+            "$COL_FECHA TEXT NOT NULL, " +
+            "FOREIGN KEY($COL_USUARIO_ID) REFERENCES $TABLA_USUARIOS($COL_ID) ON DELETE CASCADE)"
+
+        private const val CREAR_INDICE_RECORDS =
+            "CREATE INDEX idx_records_parejas_tiempo ON $TABLA_RECORDS($COL_PAREJAS, $COL_TIEMPO, $COL_MOVIMIENTOS)"
     }
 }

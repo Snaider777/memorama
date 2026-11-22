@@ -1,73 +1,72 @@
 package com.example.juegomemoria.ui
 
-import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
-import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import com.example.juegomemoria.R
 import com.example.juegomemoria.data.DatabaseHelper
-import com.example.juegomemoria.data.Usuario
+import com.example.juegomemoria.data.ResultadoRegistro
 import com.example.juegomemoria.databinding.ActivityRegistroBinding
+import com.example.juegomemoria.util.Validaciones
+import com.google.android.material.snackbar.Snackbar
+import com.google.android.material.textfield.TextInputLayout
 
 class RegistroActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityRegistroBinding
     private lateinit var db: DatabaseHelper
-    private var paraJugador2 = false
-    private var jugador1 = ""
+
+    private val campos: List<TextInputLayout>
+        get() = listOf(binding.tilNombre, binding.tilCorreo, binding.tilContrasena, binding.tilConfirmar)
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        activarBordeABorde()
         super.onCreate(savedInstanceState)
         binding = ActivityRegistroBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        binding.root.aplicarMargenesDeSistema()
 
         db = DatabaseHelper(this)
-        paraJugador2 = intent.getBooleanExtra("paraJugador2", false)
-        jugador1 = intent.getStringExtra("jugador1") ?: ""
-
-        if (paraJugador2) {
-            binding.txtTitulo.text = "Registro del Jugador 2"
+        if (intent.getBooleanExtra(Extras.PARA_JUGADOR_2, false)) {
+            binding.txtTitulo.setText(R.string.registro_titulo_jugador2)
         }
 
-        binding.btnRegistro.setOnClickListener {
-            val usuario = binding.etUsuarioRegistro.text.toString().trim()
-            val correo = binding.etCorreoRegistro.text.toString().trim()
-            val contrasena = binding.etContrasenaRegistro.text.toString().trim()
+        campos.forEach { it.limpiarErrorAlEscribir() }
+        binding.etConfirmar.alPulsarListo { crearCuenta() }
+        binding.btnCrearCuenta.setOnClickListener { crearCuenta() }
+        binding.btnIrLogin.setOnClickListener { finish() }
+    }
 
-            if (usuario.isEmpty() || correo.isEmpty() || contrasena.isEmpty()) {
-                Toast.makeText(this, "Todos los campos son obligatorios", Toast.LENGTH_SHORT).show()
-                return@setOnClickListener
-            }
+    private fun crearCuenta() {
+        val nombre = binding.tilNombre.textoLimpio()
+        val correo = binding.tilCorreo.textoLimpio()
+        val contrasena = binding.tilContrasena.textoCrudo()
+        if (!camposValidos(nombre, correo, contrasena, binding.tilConfirmar.textoCrudo())) return
 
-            if (paraJugador2 && usuario.equals(jugador1, ignoreCase = true)) {
-                Toast.makeText(this, "El Jugador 2 no puede usar el mismo nombre que el Jugador 1", Toast.LENGTH_SHORT).show()
-                return@setOnClickListener
-            }
-
-            if (db.existeUsuario(usuario)) {
-                Toast.makeText(this, "El usuario ya existe", Toast.LENGTH_SHORT).show()
-                return@setOnClickListener
-            }
-
-            val resultado = db.insertarUsuario(Usuario(usuario = usuario, correo = correo, contrasena = contrasena))
-
-            if (resultado > 0) {
-                Toast.makeText(this, "Registro exitoso", Toast.LENGTH_SHORT).show()
-                if (paraJugador2) {
-                    val resultadoIntent = Intent()
-                    resultadoIntent.putExtra("usuario2", usuario)
-                    setResult(Activity.RESULT_OK, resultadoIntent)
-                    finish()
-                } else {
-                    finish()
-                }
-            } else {
-                Toast.makeText(this, "Error al registrar", Toast.LENGTH_SHORT).show()
-            }
+        when (val resultado = db.registrarUsuario(nombre, correo, contrasena)) {
+            is ResultadoRegistro.Exito -> devolverCorreo(resultado.usuario.correo)
+            ResultadoRegistro.CorreoEnUso -> binding.tilCorreo.error = getString(R.string.error_correo_en_uso)
+            ResultadoRegistro.NombreEnUso -> binding.tilNombre.error = getString(R.string.error_nombre_en_uso)
+            ResultadoRegistro.Error -> Snackbar.make(binding.root, R.string.error_registro, Snackbar.LENGTH_LONG).show()
         }
+    }
 
-        binding.txtIrLogin.setOnClickListener {
-            finish()
+    private fun camposValidos(nombre: String, correo: String, contrasena: String, confirmacion: String): Boolean {
+        binding.tilNombre.error =
+            if (Validaciones.usuarioValido(nombre)) null else getString(R.string.error_nombre_invalido)
+        binding.tilCorreo.error = errorDeCorreo(correo)
+        binding.tilContrasena.error = when {
+            contrasena.isEmpty() -> getString(R.string.error_contrasena_vacia)
+            !Validaciones.contrasenaValida(contrasena) -> getString(R.string.error_contrasena_corta)
+            else -> null
         }
+        binding.tilConfirmar.error =
+            if (confirmacion == contrasena) null else getString(R.string.error_contrasenas_distintas)
+        return campos.all { it.error == null }
+    }
+
+    private fun devolverCorreo(correo: String) {
+        setResult(RESULT_OK, Intent().putExtra(Extras.CORREO_REGISTRADO, correo))
+        finish()
     }
 }
