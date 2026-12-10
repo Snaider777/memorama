@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Juego Memoria SN</string>
+    <string name="app_name">Memorama</string>
     <string name="marca">Memorama</string>
     <string name="cd_cartas_decorativas">Cartas del juego</string>
     <string name="cd_atras">Volver</string>
@@ -56,6 +56,9 @@
     <string name="dificultad_medio">Medio</string>
     <string name="dificultad_dificil">Difícil</string>
     <string name="dificultad_opcion">%1$s · %2$d parejas</string>
+    <string name="dificultad_hoja_detalle">Más parejas, más memoria. Tu récord personal aparece en cada nivel</string>
+    <string name="dificultad_mejor_marca">Tu récord %1$s · %2$d movimientos</string>
+    <string name="dificultad_sin_marca">Todavía sin récord en este nivel</string>
 
     <string name="j2_titulo">Modo dos jugadores</string>
     <string name="j2_etiqueta_jugador1">Jugador 1 listo</string>

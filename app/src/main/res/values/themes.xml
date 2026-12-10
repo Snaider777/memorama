@@ -25,6 +25,12 @@
         <item name="colorOutlineVariant">@color/contorno_suave</item>
         <item name="colorError">@color/error</item>
         <item name="materialAlertDialogTheme">@style/ThemeOverlay.Memorama.Dialogo</item>
+        <item name="bottomSheetDialogTheme">@style/ThemeOverlay.Memorama.Hoja</item>
+    </style>
+
+    <style name="ThemeOverlay.Memorama.Hoja" parent="ThemeOverlay.Material3.BottomSheetDialog">
+        <item name="enableEdgeToEdge">true</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
 
     <style name="ThemeOverlay.Memorama.Dialogo" parent="ThemeOverlay.Material3.MaterialAlertDialog">
