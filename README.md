@@ -112,9 +112,22 @@ On Windows use `gradlew.bat`. If Gradle cannot find the SDK, create `local.prope
 
 Create two accounts to try the two player mode. Any email with a valid format works because everything stays on the device.
 
-## Background
+## Background and my part
 
-Memorama started as the final project for a mobile development course in my Systems Engineering degree. After the course I kept polishing it as a portfolio piece with a remembered session, a difficulty picker with personal bests, a real application id and this documentation. The class presentation and demo videos are in [`docs/presentacion`](docs/presentacion).
+Memorama was the final project of a mobile development course in my Systems Engineering degree, made by a team of five students who presented it together in class.
+
+Every commit in this repository comes from my account. Following that history, my part was
+
+* the first complete version of the game, with accounts, the timed solo mode, the seven round two player mode, the leaderboard and SQLite storage
+* the numbered card deck added to the app assets
+* the internal card API with Retrofit and an OkHttp interceptor, sign in by email, PBKDF2 hashing and the Material 3 interface with its animations
+* the 46 unit tests
+* the class presentation material in [`docs/presentacion`](docs/presentacion), with screenshots and demo videos
+* the polish after the course, with a remembered session, the difficulty picker with personal bests, a real application id and this documentation
+
+## License
+
+All rights reserved. The code is public so it can be read and reviewed, but it may not be copied, modified or redistributed without the author's permission.
 
 ## Español
 
@@ -141,4 +154,10 @@ El código está en tres capas. La interfaz (Activities y animaciones) usa la l�
 
 Necesitas JDK 17 o superior y el Android SDK con la plataforma 37.1 (Android Studio instala ambos). Luego ejecuta `./gradlew assembleDebug` para generar el APK, `./gradlew testDebugUnitTest` para las pruebas y `./gradlew installDebug` para instalarlo en un emulador o teléfono conectado. En Windows usa `gradlew.bat`.
 
-Memorama nació como proyecto final de un curso de desarrollo móvil de Ingeniería en Sistemas y después lo seguí puliendo como pieza de portafolio.
+### Contexto y mi parte
+
+Memorama fue el proyecto final de un curso de desarrollo móvil de Ingeniería en Sistemas, hecho por un equipo de cinco estudiantes que lo presentamos juntos en clase. Todos los commits de este repositorio salen de mi cuenta. Según ese historial, hice la primera versión completa del juego (cuentas, modo un jugador, modo de dos jugadores, tabla de posiciones y SQLite), el mazo de cartas, la API interna con Retrofit y OkHttp, el inicio de sesión por correo con PBKDF2, la interfaz Material 3 con sus animaciones, las 46 pruebas unitarias, el material de la presentación y las mejoras posteriores al curso.
+
+### Licencia
+
+Todos los derechos reservados. El código es público para que se pueda leer y revisar, pero no se puede copiar, modificar ni redistribuir sin permiso del autor.
